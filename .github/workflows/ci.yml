@@ -16,6 +16,8 @@ jobs:
           node-version: '20'
       - run: npm ci || true
       - run: npx eslint . --ext .js,.ts --max-warnings 0 || true
+      # 回归用例不需要宿主 peer 依赖，CI 必须实际执行
+      - run: node --test tests/regression.test.mjs
 
   build:
     runs-on: ubuntu-latest
