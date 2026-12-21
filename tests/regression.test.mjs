@@ -75,6 +75,26 @@ test("Config 中的 GitHub App 凭据会传给 API 客户端", async () => {
     `评论请求必须指向目标 issue: ${urls[1]}`);
 });
 
+test("GitHub App JWT 的 iat 预留时钟偏差且有效期不超过 10 分钟", async () => {
+  const ctx = load();
+  const { privateKey } = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  const jwt = await ctx.createAppJwt(privateKey, "123");
+  const [h, p, sig] = jwt.split(".");
+  assert.equal(JSON.parse(Buffer.from(h, "base64url").toString("utf8")).alg, "RS256");
+  const claims = JSON.parse(Buffer.from(p, "base64url").toString("utf8"));
+  const now = Math.floor(Date.now() / 1000);
+  assert.ok(claims.iat <= now - 60, "iat 必须预留 60 秒时钟偏差");
+  assert.ok(claims.iat >= now - 120, "iat 不应过度倒退");
+  assert.equal(claims.exp - claims.iat, 600, "有效期不得超过 10 分钟");
+  assert.equal(claims.iss, "123");
+  const verifier = crypto.createVerify("RSA-SHA256");
+  verifier.update(`${h}.${p}`);
+  verifier.end();
+  assert.ok(verifier.verify(privateKey, Buffer.from(sig, "base64url")), "签名必须可验证");
+});
+
 test("REVIEW_TIMEOUT_MS 环境变量可覆盖默认超时", () => {
   assert.equal(vm.runInContext("REVIEW_TIMEOUT_MS", load()), 300000);
   assert.equal(vm.runInContext("REVIEW_TIMEOUT_MS", load({ REVIEW_TIMEOUT_MS: "60000" })), 60000);
